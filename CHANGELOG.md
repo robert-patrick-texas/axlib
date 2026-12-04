@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `make deps` moved the runtime dependency to `cryptography>=51.0.0`, the optional extra for `axlib parse` to `ntc-templates>=9.4.1`, and the development tool ty to `ty>=1.1.0` (was 0.0.112). `make check` passes with them on Python 3.11 to 3.15 with no change to the code, and nothing is held. A shared host that upgrades axlib therefore also upgrades `cryptography`, and `ntc-templates` where parsing is installed, if it has older versions.
+- The workflows use astral-sh/setup-uv 10.4.2.
+
 ## 1.0.11 - 2026-11-27
 
 - axlib supports Python 3.15. It is in the classifiers, CI runs `make check` on Python 3.11 to 3.15, and `install.sh` installs Python 3.15 on a new host. A host that `install.sh` already set up keeps the Python version recorded in `/etc/axlib/install.env`.
