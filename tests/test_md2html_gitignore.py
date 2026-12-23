@@ -261,8 +261,11 @@ def test_git_failure_is_an_error_with_the_reason(tmp_path: Path) -> None:
     write(tmp_path / ".git", "gitdir: /nonexistent/axlib-tests\n")
     write(tmp_path / "a.md", "# A\n")
 
-    # The path is in git's message in every language git is translated to.
-    with pytest.raises(Md2HtmlError, match=r"ignored .*/nonexistent/axlib-tests"):
+    # Git's words depend on its version and language, but it names either the
+    # folder that is missing or the file that points to it.
+    with pytest.raises(
+        Md2HtmlError, match=r"asking\): .*(?:/nonexistent/axlib-tests|/\.git)"
+    ):
         build_site([tmp_path])
     assert names(tmp_path, include_ignored=True) == ["a.md"]
 

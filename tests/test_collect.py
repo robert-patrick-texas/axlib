@@ -962,14 +962,24 @@ def test_missing_credentials_name_the_guide(
 def test_secrets_are_never_shown(
     network: FakeNetwork,
     out: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
+    *,
     option: str,
 ) -> None:
     network.add("sw1", ANSWERS)
     network.add("sw2", {"show clock": DROP})
     network.add("sw3", ANSWERS, password=ANOTHER)
     caplog.set_level(logging.DEBUG)
+
+    def collect_from_here(*args: Any, **options: Any) -> CollectReport:
+        # Connections of earlier tests may end, and log it, until main() has
+        # set the loggers, so only what comes after that counts.
+        caplog.clear()
+        return collect(*args, **options)
+
+    monkeypatch.setattr(command_line, "collect", collect_from_here)
     arguments = [option, "-p", "cisco_ios", "-o", str(out), "-c", "show clock"]
 
     assert command_line.main([*arguments, "sw1", "sw2", "sw3"]) == 1
