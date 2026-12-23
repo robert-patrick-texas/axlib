@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -429,7 +430,14 @@ def test_project_documentation_has_no_broken_links(tmp_path: Path) -> None:
         ROOT / "RELEASE_NOTES.md",
     ]
 
-    site = build_site(paths, output_dir=tmp_path / "site", index=ROOT / "README.md")
+    site = build_site(
+        paths,
+        output_dir=tmp_path / "site",
+        index=ROOT / "README.md",
+        # In a checkout, git says which files it ignores.  Without git, the
+        # links are still worth checking.
+        include_ignored=shutil.which("git") is None,
+    )
 
     assert [str(problem) for problem in site.problems] == []
     assert "docs/MARKDOWN.md" in {page.name for page in site.pages}

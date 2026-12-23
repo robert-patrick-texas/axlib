@@ -7,7 +7,8 @@ Converting several files together builds a small documentation site: every
 page gets a sidebar listing all of them, and links between the Markdown
 files are rewritten so they work in HTML.  The steps:
 
-1. :func:`find_markdown` expands directories to their ``.md`` files and
+1. :func:`find_markdown` expands directories to their ``.md`` files, leaves
+   out the files git ignores (see :mod:`axlib.md2html.gitignore`), and
    finds the *base* directory the files have in common.  Pages keep their
    place under it, so ``docs/INSTALL.md`` becomes ``docs/INSTALL.html``,
    either beside the Markdown or under an output directory.
@@ -18,7 +19,8 @@ files are rewritten so they work in HTML.  The steps:
    * a ``#section`` link must name a heading of the same page;
    * a link or image to any other local file must exist; when pages are
      written to another directory, the file is copied there too, so images
-     keep working, unless it is hidden or outside the base directory;
+     keep working, unless it is hidden, ignored by git, or outside the base
+     directory;
    * links to web sites are left alone.
 
    A link that fails a check is reported as a :class:`LinkProblem`; the page
@@ -47,16 +49,18 @@ Example::
 
 from __future__ import annotations
 
+import functools
 import os
 import posixpath
 import shutil
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
 from .errors import Md2HtmlError
+from .gitignore import ignored_files
 from .page import NavEntry, render_page
 from .render import Document, LinkReference, parse_markdown, render_body, rewrite_links
 
@@ -152,12 +156,15 @@ class Site:
             next to the pages; empty when pages are written beside their
             Markdown.
         problems (tuple[LinkProblem, ...]): Links that will not work.
+        skipped (tuple[Path, ...]): Markdown files found in a directory and
+            left out because git ignores them.
     """
 
     base: Path
     pages: tuple[BuiltPage, ...]
     assets: tuple[str, ...]
     problems: tuple[LinkProblem, ...]
+    skipped: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -169,11 +176,14 @@ class ConversionReport:
             :func:`display_path` shows it, and the HTML file written for it.
         copied (tuple[Path, ...]): Linked files copied next to the pages.
         problems (tuple[LinkProblem, ...]): Links that will not work.
+        skipped (tuple[str, ...]): Markdown files left out because git
+            ignores them, as :func:`display_path` shows them.
     """
 
     pages: tuple[tuple[str, Path], ...]
     copied: tuple[Path, ...]
     problems: tuple[LinkProblem, ...]
+    skipped: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Return the report as plain data for ``--json``.
@@ -182,7 +192,8 @@ class ConversionReport:
             None: The instance's fields are used.
 
         Returns:
-            dict[str, Any]: ``pages``, ``copied``, and ``problems``.
+            dict[str, Any]: ``pages``, ``copied``, ``problems``, and
+                ``skipped``.
 
         Raises:
             None: Only containers are built.
@@ -202,6 +213,7 @@ class ConversionReport:
                 }
                 for problem in self.problems
             ],
+            "skipped": list(self.skipped),
         }
 
 
@@ -246,11 +258,29 @@ def _is_hidden(path: Path, root: Path) -> bool:
     return any(part.startswith(".") for part in path.relative_to(root).parts)
 
 
+def describe_skipped(count: int) -> str:
+    """Say how many files git ignores and how to convert them anyway.
+
+    Args:
+        count (int): The number of files left out.
+
+    Returns:
+        str: Such as ``3 files that git ignores; --include-ignored converts
+            them``, to complete a sentence.
+
+    Raises:
+        None: Only string formatting is performed.
+    """
+    noun, pronoun = ("file", "it") if count == 1 else ("files", "them")
+    return f"{count} {noun} that git ignores; --include-ignored converts {pronoun}"
+
+
 def find_markdown(
     paths: Iterable[str | os.PathLike[str]],
     *,
     recursive: bool = False,
-) -> tuple[list[Path], Path]:
+    include_ignored: bool = False,
+) -> tuple[list[Path], Path, list[Path]]:
     """Expand files and directories into Markdown files and their base.
 
     Args:
@@ -258,16 +288,21 @@ def find_markdown(
             and directories (their ``.md`` and ``.markdown`` files).
         recursive (bool): Also search the directories' subdirectories.
             Hidden files and directories are always skipped.
+        include_ignored (bool): Keep the directories' files that git ignores.
+            A file given in ``paths`` itself is always kept.
 
     Returns:
-        tuple[list[Path], Path]: The files in the order given (each
-            directory's files sorted by path, duplicates removed) and the
-            directory they have in common.
+        tuple[list[Path], Path, list[Path]]: The files in the order given
+            (each directory's files sorted by path, duplicates removed), the
+            directory they have in common, and the files left out because git
+            ignores them.
 
     Raises:
-        Md2HtmlError: If a path does not exist or no Markdown file is found.
+        Md2HtmlError: If a path does not exist, no Markdown file is found, or
+            git cannot say which files of a repository it ignores.
     """
     files: list[Path] = []
+    ignored: set[Path] = set()
     roots: list[Path] = []
     for raw in paths:
         path = Path(raw).resolve()
@@ -281,7 +316,9 @@ def find_markdown(
                 and item.is_file()
                 and not _is_hidden(item, path)
             )
-            files.extend(found)
+            left_out = set() if include_ignored else ignored_files(found, [Path(raw)])
+            ignored |= left_out
+            files.extend(item for item in found if item not in left_out)
         elif path.is_file():
             roots.append(path.parent)
             files.append(path)
@@ -289,9 +326,14 @@ def find_markdown(
             raise Md2HtmlError(f"{raw}: no such file or directory")
     # dict.fromkeys removes duplicates and keeps the first position.
     unique = list(dict.fromkeys(files))
+    # A file left out of one folder may also be named, or be found in another.
+    skipped = sorted(ignored.difference(unique))
     if not unique:
+        if skipped:
+            count = describe_skipped(len(skipped))
+            raise Md2HtmlError(f"no Markdown files found except {count}")
         raise Md2HtmlError("no Markdown files found (.md or .markdown)")
-    return unique, Path(os.path.commonpath(roots))
+    return unique, Path(os.path.commonpath(roots)), skipped
 
 
 def _plan(
@@ -385,6 +427,7 @@ class _LinkChecker:
         pages: dict[str, _Page],
         base: Path,
         copy_assets: bool,
+        is_ignored: Callable[[Path], bool],
     ) -> None:
         """Remember the page being processed and everything it can link to.
 
@@ -394,6 +437,8 @@ class _LinkChecker:
             base (Path): The directory the Markdown files have in common.
             copy_assets (bool): Linked local files will be copied to the
                 output directory.
+            is_ignored (Callable[[Path], bool]): Tells whether git ignores a
+                file that would be copied.
 
         Returns:
             None: The checker is initialized in place.
@@ -405,6 +450,7 @@ class _LinkChecker:
         self.pages = pages
         self.base = base
         self.copy_assets = copy_assets
+        self.is_ignored = is_ignored
         self.problems: list[LinkProblem] = []
         self.assets: list[str] = []
 
@@ -455,7 +501,8 @@ class _LinkChecker:
             str | None: The new URL, or ``None`` to keep the link as written.
 
         Raises:
-            None: Problems are recorded instead of raised.
+            Md2HtmlError: If git cannot say whether it ignores a linked file.
+                Problems with the link itself are recorded instead of raised.
         """
         parts = urlsplit(link.url)
         if parts.scheme or parts.netloc or parts.path.startswith("/"):
@@ -492,6 +539,8 @@ class _LinkChecker:
         elif any(part.startswith(".") for part in target.split("/")):
             # Hidden files are often private (.env, .ssh); never publish them.
             self._problem(link, f"{shown} is hidden, so it is not copied")
+        elif self.is_ignored(path):
+            self._problem(link, f"{shown} is ignored by git, so it is not copied")
         elif path.is_dir():
             self._problem(
                 link, f"{shown} is a folder with no converted index.md or README.md"
@@ -508,6 +557,7 @@ def build_site(
     recursive: bool = False,
     index: str | os.PathLike[str] | None = None,
     options: SiteOptions | None = None,
+    include_ignored: bool = False,
 ) -> Site:
     """Read, convert, and cross-link Markdown files without writing them.
 
@@ -521,19 +571,32 @@ def build_site(
         index (str | os.PathLike[str] | None): One of the files to write as
             ``index.html`` and list first, such as ``README.md``.
         options (SiteOptions | None): Site name, links, and HTML handling.
+        include_ignored (bool): Convert the directories' files that git
+            ignores, and copy linked files that it ignores.
 
     Returns:
-        Site: The pages, the files to copy, and any link problems.
+        Site: The pages, the files to copy, any link problems, and the files
+            left out.
 
     Raises:
-        Md2HtmlError: If a path is missing, a file is not UTF-8 text, or two
-            files would be written to the same page.
+        Md2HtmlError: If a path is missing, a file is not UTF-8 text, two
+            files would be written to the same page, git ignores the
+            ``index`` file, or git cannot say which files of a repository it
+            ignores.
         MarkdownDependencyError: If markdown-it-py is not installed.
         OSError: If a Markdown file cannot be read.
     """
     options = options or SiteOptions()
-    sources, base = find_markdown(paths, recursive=recursive)
+    paths = list(paths)
+    sources, base, skipped = find_markdown(
+        paths, recursive=recursive, include_ignored=include_ignored
+    )
     index_path = Path(index).resolve() if index is not None else None
+    if index_path is not None and index_path in skipped:
+        raise Md2HtmlError(
+            f"{display_path(index_path)}: git ignores the --index file; name it as "
+            "a PATH too, or use --include-ignored"
+        )
     pages: list[_Page] = []
     for source, name, output_name in _plan(sources, base, index_path):
         try:
@@ -546,10 +609,15 @@ def build_site(
 
     by_name = {page.name: page for page in pages}
     copy_assets = output_dir is not None and Path(output_dir).resolve() != base
+    folders = {path if path.is_dir() else path.parent for path in map(Path, paths)}
+    # Many pages may show the same image, so git is asked about a file once.
+    is_ignored = functools.cache(
+        lambda path: not include_ignored and bool(ignored_files([path], folders))
+    )
     problems: list[LinkProblem] = []
     assets: list[str] = []
     for page in pages:
-        checker = _LinkChecker(page, by_name, base, copy_assets)
+        checker = _LinkChecker(page, by_name, base, copy_assets, is_ignored)
         rewrite_links(page.document, checker)
         problems.extend(checker.problems)
         assets.extend(checker.assets)
@@ -591,7 +659,13 @@ def build_site(
                 html,
             )
         )
-    return Site(base, tuple(built), tuple(dict.fromkeys(assets)), tuple(problems))
+    return Site(
+        base,
+        tuple(built),
+        tuple(dict.fromkeys(assets)),
+        tuple(problems),
+        tuple(skipped),
+    )
 
 
 def write_site(
@@ -606,7 +680,8 @@ def write_site(
             Markdown file.  Pass the same value given to :func:`build_site`.
 
     Returns:
-        ConversionReport: The files written and copied, and the problems.
+        ConversionReport: The files written and copied, the problems, and the
+            files left out.
 
     Raises:
         OSError: If a directory cannot be created or a file written.
@@ -626,7 +701,8 @@ def write_site(
         # instead of, say, a source file's executable bit.
         shutil.copyfile(site.base / asset, target)
         copied.append(target)
-    return ConversionReport(tuple(written), tuple(copied), site.problems)
+    skipped = tuple(display_path(path) for path in site.skipped)
+    return ConversionReport(tuple(written), tuple(copied), site.problems, skipped)
 
 
 def convert_paths(
@@ -636,6 +712,7 @@ def convert_paths(
     recursive: bool = False,
     index: str | os.PathLike[str] | None = None,
     options: SiteOptions | None = None,
+    include_ignored: bool = False,
 ) -> ConversionReport:
     """Convert Markdown files and directories to HTML pages and write them.
 
@@ -648,9 +725,12 @@ def convert_paths(
         index (str | os.PathLike[str] | None): The file to write as
             ``index.html``, such as ``README.md``.
         options (SiteOptions | None): Site name, links, and HTML handling.
+        include_ignored (bool): Convert the directories' files that git
+            ignores, and copy linked files that it ignores.
 
     Returns:
-        ConversionReport: The files written and copied, and the problems.
+        ConversionReport: The files written and copied, the problems, and the
+            files left out.
 
     Raises:
         Md2HtmlError: If the inputs cannot be converted as asked.
@@ -658,7 +738,12 @@ def convert_paths(
         OSError: If a file cannot be read or written.
     """
     site = build_site(
-        paths, output_dir=output_dir, recursive=recursive, index=index, options=options
+        paths,
+        output_dir=output_dir,
+        recursive=recursive,
+        index=index,
+        options=options,
+        include_ignored=include_ignored,
     )
     return write_site(site, output_dir)
 

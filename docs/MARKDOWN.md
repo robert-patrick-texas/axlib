@@ -107,6 +107,9 @@ as a `language-bash` class), and diagrams such as Mermaid (shown as code).
 - A folder contributes its `.md` and `.markdown` files; `-r` adds those in
   its subfolders. Hidden files and folders (names starting with `.`) are
   skipped. A file named on the command line is converted whatever its name.
+- A folder's files that git ignores are skipped too, so private notes listed
+  in `.gitignore` do not become pages. See
+  [Files that git ignores](#files-that-git-ignores).
 - The files keep their places relative to the folder they have in common:
   `axlib md2html README.md docs -o site` writes `site/README.html` and
   `site/docs/INSTALL.html`.
@@ -123,6 +126,43 @@ as a `language-bash` class), and diagrams such as Mermaid (shown as code).
   The headings keep their ids.
 - `--title` is for standard input, and `-r` and `--index` are for files;
   given with the other kind of input, they are refused rather than ignored.
+
+### Files that git ignores
+
+When a folder is in a git repository, `axlib md2html` asks git which of the
+folder's Markdown files it ignores, and leaves those out. One line on standard
+error says how many:
+
+```console
+$ axlib md2html -r runbooks -o site
+skipped 3 files that git ignores; --include-ignored converts them
+runbooks/README.md -> site/README.html
+```
+
+- Every rule git uses counts: each `.gitignore`, `.git/info/exclude`, and
+  your own ignore file. A committed file is never left out, even when a
+  pattern matches it.
+- A file named on the command line is converted even when git ignores it. The
+  shell expands `runbooks/*.md` to file names, so that names every file. Give
+  the folder, `runbooks`, to leave ignored files out.
+- A symbolic link is left out when git ignores the link or what it leads to.
+  So are the files behind an ignored link to a folder. If you name such a link
+  on the command line, its files are converted only when the folder it leads to
+  is in a repository, which then answers for them.
+- When a folder holds another clone or a submodule, the rules of that inner
+  repository apply to its files. When the outer repository ignores the inner
+  one's folder, all of its files are left out. To convert them, name the inner
+  folder: the check goes no higher than the repository that holds the folder
+  you name.
+- Git is asked about the files found in a folder. With `-o DIR`, it is also
+  asked about the linked files that would be copied, even when you name the
+  file that links to them. It is not needed for files in no repository.
+- When git is needed and is not installed, cannot answer, or cannot read an
+  ignore file, nothing is converted. The error gives git's reason.
+
+`--include-ignored` converts the ignored files as well, without asking git.
+Skipped files are not a link problem, so `--strict` still passes. With
+`--json`, the report lists them instead.
 
 ## The page layout
 
@@ -164,10 +204,11 @@ checked:
   that exists there.
 - **A link or image to any other local file** must exist. When the pages are
   written to another folder with `-o`, the file is copied there too, in the
-  same place relative to the pages, so images keep working. Three kinds of
+  same place relative to the pages, so images keep working. Four kinds of
   target are reported instead of copied: a file outside the folder the
   Markdown files have in common, a hidden file or a file in a hidden folder
-  (such as `.ssh/` or `.env`, which should never be published), and a folder
+  (such as `.ssh/` or `.env`, which should never be published), a file or
+  folder that git ignores (`--include-ignored` copies the file), and a folder
   with no converted `index.md` or `README.md`.
 - **Links to web sites**, `mailto:` links, and paths starting with `/` are
   left alone.
@@ -185,6 +226,7 @@ rewritten nor checked.
 | `PATH ...` | Markdown files and folders, in sidebar order. None, or `-`, reads standard input. |
 | `-o`, `--output OUTPUT` | Where the HTML goes; see [the table above](#what-gets-converted-and-where-the-html-goes). |
 | `-r`, `--recursive` | Also convert Markdown in the folders' subfolders. |
+| `--include-ignored` | Also convert a folder's files that git ignores, and copy linked files that git ignores; see [Files that git ignores](#files-that-git-ignores). |
 | `--index FILE` | Write `FILE` as `index.html` and list it first. |
 | `--site-name NAME` | Name in the top bar and the browser tab. |
 | `--link LABEL=URL` | A link in the top bar of every page. Repeatable. |
@@ -205,7 +247,8 @@ Each page written is listed on standard output as `SOURCE -> HTML`, and each
 copied file as `copied PATH`, relative to the current folder when they are
 under it. Nothing is listed when a page goes to standard output. `--json`
 prints this report instead (problems are then in the report, not on standard
-error); it cannot be combined with a page written to standard output:
+error); it cannot be combined with a page written to standard output.
+`skipped` lists the files left out because git ignores them:
 
 ```json
 {
@@ -233,7 +276,8 @@ error); it cannot be combined with a page written to standard output:
       "url": "core/upgrade.md#roll-back",
       "message": "no section #roll-back in runbooks/core/upgrade.md"
     }
-  ]
+  ],
+  "skipped": []
 }
 ```
 
@@ -241,7 +285,7 @@ error); it cannot be combined with a page written to standard output:
 | --- | --- |
 | 0 | Converted. Link problems, if any, were printed. |
 | 1 | A link problem was found and `--strict` was given. The pages were still written. |
-| 2 | Nothing was converted: a missing file, a folder with no Markdown files, a file that is not UTF-8, `markdown-it-py` not installed, an option that does not fit the input, or a file that could not be read or written. |
+| 2 | Nothing was converted: a missing file, a folder with no Markdown files or only ignored ones, a file that is not UTF-8, `markdown-it-py` not installed, git not installed or not able to say which files of a repository it ignores, an option that does not fit the input, or a file that could not be read or written. |
 
 Without a `PATH`, the command reads standard input, so typed on its own it
 waits for Markdown to be typed (end with `Ctrl+D`).
@@ -271,11 +315,11 @@ for problem in report.problems:
 | --- | --- |
 | `markdown_to_html(text, *, escape_html=False)` | Markdown to an HTML fragment, as `--fragment` writes it. |
 | `convert_text(text, *, title=None, options=None)` | Markdown to a complete page, as from standard input. |
-| `convert_paths(paths, output_dir=None, *, recursive=False, index=None, options=None)` | Convert and write files and folders; returns a `ConversionReport`. |
-| `build_site(paths, *, output_dir=None, recursive=False, index=None, options=None)` | The same, without writing: returns a `Site` with each page's `html` and `body`, the files to copy, and the problems. |
+| `convert_paths(paths, output_dir=None, *, recursive=False, index=None, options=None, include_ignored=False)` | Convert and write files and folders; returns a `ConversionReport`. `include_ignored=True` does what `--include-ignored` does. |
+| `build_site(paths, *, output_dir=None, recursive=False, index=None, options=None, include_ignored=False)` | The same, without writing: returns a `Site` with each page's `html` and `body`, the files to copy, the problems, and the files skipped. |
 | `write_site(site, output_dir=None)` | Write a `Site`; returns a `ConversionReport`. |
 | `SiteOptions(site_name=None, links=(), source_url=None, escape_html=False)` | Settings for every page. `links` is a tuple of `(label, url)` pairs. |
-| `ConversionReport` | `pages` (`(source, output)` pairs), `copied`, `problems`, and `to_dict()` for JSON. |
+| `ConversionReport` | `pages` (`(source, output)` pairs), `copied`, `problems`, `skipped` (files left out because git ignores them), and `to_dict()` for JSON. |
 | `LinkProblem` | `source`, `line`, `url`, `message`; `str()` gives `file:line: message`. |
 | `parse_markdown(text, *, escape_html=False)` | A `Document`: tokens, `headings`, `title`, and `slugs`. |
 | `Heading` | `level`, `text`, `slug`. |
@@ -288,7 +332,9 @@ the `markdown` extra is not installed. `convert_paths` and `build_site` raise
 `Md2HtmlError` for a missing path, a folder with no Markdown files, a file
 that is not UTF-8, an `--index` file that is not converted, or two files
 that would become the same page (`README.md` given as `--index` next to an
-`index.md`); they raise `OSError` when a file cannot be read or written.
+`index.md`). They also raise it when git is not installed, or cannot say which
+files of a repository it ignores. They raise `OSError` when a file cannot be
+read or written.
 
 ## Publishing a site
 
@@ -327,6 +373,14 @@ describes the setup.
   next to the pages, and never hidden ones. The footer shows paths relative
   to that folder, so a published page does not reveal where its files were
   on your computer.
+- Files that git ignores are not taken from a folder and not copied, so
+  private notes beside shared ones stay private. When git cannot answer, the
+  command stops instead of publishing them. A file you name on the command
+  line is converted without this check, but the files it links to are still
+  checked before they are copied. `--include-ignored` turns the check off for
+  every file.
+- Asking git about someone else's repository does not run the commands that
+  its configuration names.
 
 ## Troubleshooting
 
@@ -338,6 +392,13 @@ describes the setup.
 | `FILE:LINE: PATH does not exist` | The link or image points at a missing file. Paths are relative to the Markdown file containing the link. |
 | `FILE:LINE: PATH is outside FOLDER, so it is not copied` | A link reaches above the folder the files have in common, so the copy in the output folder will be missing. Move the file under that folder, or convert from a higher folder. |
 | `FILE:LINE: PATH is hidden, so it is not copied` | The link points into a hidden file or folder. Move what you mean to publish out of it, or link to it on a web server instead. |
+| `FILE:LINE: PATH is ignored by git, so it is not copied` | The link points at a file or folder that git ignores, so it may be private. Remove the link, commit the file (`git add -f PATH`) if it is meant to be shared, or use `--include-ignored`. |
+| `skipped 3 files that git ignores; --include-ignored converts them` | The folder holds Markdown that git ignores. `git check-ignore -v FILE` shows the rule that matches a file. See [Files that git ignores](#files-that-git-ignores). |
+| `no Markdown files found except 3 files that git ignores; ...` | Git ignores every Markdown file in the folder. Name the files, or use `--include-ignored`. |
+| `cannot tell which files git ignores in FOLDER (...): git is not installed` | The folder is in a git repository. Install git, or use `--include-ignored` if nothing there is private. |
+| `cannot tell which files git ignores in FOLDER (...): fatal: detected dubious ownership ...` | Another user owns the repository, as is common on a shared host, and git refuses to read it. If you trust it, run the `git config` command in the message. Or use `--include-ignored` if nothing there is private. |
+| `cannot tell which files git ignores in FOLDER (...): warning: unable to access ...` | Git cannot read the ignore file that the message names, so a private file could look shared. Correct the file's permissions. If it is a `.gitignore` that is a symbolic link, replace the link with a copy, because git does not follow it. |
+| `FILE: git ignores the --index file; ...` | The folder's files that git ignores are left out, and the `--index` file is one of them. If it is meant to be published, name it as a `PATH` too. |
 | `FILE:LINE: PATH is a folder with no converted index.md or README.md` | A folder link works on disk but has no page in the site. Add a `README.md` to the folder and convert it too, or link to a file inside it. |
 | `A and B would both become index.html` | `--index README.md` is used next to an `index.md` (or two files share a name and folder). Rename one, or choose another `--index`. |
 | `FILE: not UTF-8 text` | The file was saved in another encoding. Convert it: `iconv -f latin1 -t utf-8 FILE > FILE.new`. |

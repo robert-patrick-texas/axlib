@@ -12,11 +12,13 @@ Three ways to use it, chosen by what is converted:
   ``-`` for standard output.
 * **Several files or a directory**: every page is written beside its
   Markdown, or under ``-o DIR`` keeping the same layout, with a sidebar
-  listing all of them.  ``-r`` includes subdirectories.
+  listing all of them.  ``-r`` includes subdirectories.  Files that git
+  ignores are left out of a directory, unless ``--include-ignored`` is given.
 
 Each page written is listed as ``SOURCE -> HTML``.  Broken links and
 ``#section`` links to headings that do not exist are printed to standard
-error as ``file:line: message``.
+error as ``file:line: message``.  One more line there says how many files
+were left out.
 
 Exit status: 0 converted; 1 a link problem was found and ``--strict`` was
 given (the pages are still written); 2 the conversion could not be done.
@@ -45,6 +47,7 @@ from .site import (
     build_site,
     convert_paths,
     convert_text,
+    describe_skipped,
     display_path,
 )
 
@@ -115,6 +118,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Also convert Markdown files in subdirectories of a directory.",
     )
     parser.add_argument(
+        "--include-ignored",
+        action="store_true",
+        help="Also convert a directory's Markdown files that git ignores, and "
+        "copy linked files that git ignores.",
+    )
+    parser.add_argument(
         "--index",
         metavar="FILE",
         help="Write FILE (one of the files converted, such as README.md) as "
@@ -166,8 +175,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     output.add_argument(
         "--json",
         action="store_true",
-        help="Print a JSON report of the pages written, files copied, and link "
-        "problems.",
+        help="Print a JSON report of the pages written, files copied, link "
+        "problems, and files skipped.",
     )
     output.add_argument(
         "-q",
@@ -333,6 +342,7 @@ def _convert(args: argparse.Namespace, options: SiteOptions) -> ConversionReport
         recursive=args.recursive,
         index=args.index,
         options=options,
+        include_ignored=args.include_ignored,
     )
 
 
@@ -366,6 +376,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         for problem in report.problems:
             print(problem, file=sys.stderr)
+        if report.skipped:
+            notice = f"skipped {describe_skipped(len(report.skipped))}"
+            print(notice, file=sys.stderr)
         # Listing the pages on standard output would mix with HTML written there.
         if not args.quiet and all(str(path) != "-" for _, path in report.pages):
             for source, path in report.pages:

@@ -16,6 +16,8 @@ The modules, in the order data flows through them:
   headings GitHub-style anchors.
 * :mod:`axlib.md2html.site` finds the files, rewrites and checks links
   between them, and writes the pages.
+* :mod:`axlib.md2html.gitignore` tells it which of those files git ignores,
+  so that private notes do not become pages.
 * :mod:`axlib.md2html.page` wraps each page in the HTML layout.
 
 Names are loaded lazily, like :mod:`axlib.parse`, so importing the package

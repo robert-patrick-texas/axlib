@@ -64,7 +64,7 @@ one optional part needs (then add the extra to the `dev` group if it is new),
 | `credentials/` | Settings, the lookup chain (`manager.py`, `providers.py`), the two encrypted stores, `StoreAdmin`, the CLIs, `netenv`, and the optional TUI. See [Credential administration layers](#credential-administration-layers). |
 | `radius.py` | `axlib radius`, a standard-library RADIUS client. |
 | `parse/` | `axlib parse`, in the order data flows: `capture.py` cuts captures into commands, `templates.py` finds each command's template, `snapshot.py` runs TextFSM, `normalize.py` makes records comparable, and `diff.py` compares snapshots. `settings.py` reads `[textfsm]`; `errors.py` holds the exceptions. |
-| `md2html/` | `axlib md2html`: `render.py` parses Markdown and gives headings anchors, `site.py` finds files and rewrites and checks links, `page.py` holds the HTML layout. |
+| `md2html/` | `axlib md2html`: `render.py` parses Markdown and gives headings anchors, `site.py` finds files and rewrites and checks links, `gitignore.py` asks git which files it ignores, `page.py` holds the HTML layout. |
 | `tf/` | The text filters, one module per filter, sharing `_cli.py`. |
 | `calc.py` | Teaching examples. |
 
