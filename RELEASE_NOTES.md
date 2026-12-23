@@ -2,6 +2,70 @@
 
 Newest release first. [CHANGELOG.md](CHANGELOG.md) lists every individual change.
 
+## 1.0.12
+
+### Overview
+
+axlib can now collect show commands itself. `axlib collect` logs in to many devices at once and saves one file per device, ready for `axlib parse` and `axlib parse diff`. `axlib md2html` no longer turns files that git ignores into pages. Every dependency is at its newest version. No storage format changes.
+
+### Collect before and after a change
+
+```bash
+axlib collect -p cisco_ios -o before --hosts hosts.txt --commands checks.txt
+# do the work
+axlib collect -p cisco_ios -o after --hosts hosts.txt --commands checks.txt
+axlib parse diff -p cisco_ios before after
+```
+
+- **Install it** with `uv add 'axlib[collect,textfsm]'`, or with `sudo ./install.sh --with-collect --with-textfsm` on a shared host.
+- **The login comes from your stored axlib credentials,** as `ax.getkeys()` finds them. There is no password option.
+- **A wrong password is not tried on every device.** `axlib collect` tries one device at a time until one accepts the login and the enable secret, then works on the others in parallel. So one mistake is less likely to lock your account.
+- **Host keys are checked.** Each device's key must be in `~/.ssh/known_hosts`. `--accept-new-host-keys` accepts new keys for one run and still refuses a key that changed.
+- **Only show commands run.** An existing file is never replaced, and a device that fails part way gets no file.
+- **From Python,** `axlib.collect.collect()` does the same and returns a report.
+
+karvi is still the better choice for SSH keys, an inventory, or nightly collection. The new guide, [docs/COLLECT.md](docs/COLLECT.md#collect-or-karvi), compares the two.
+
+### Markdown pages leave out private files
+
+`axlib md2html DIR` skips the Markdown files that git ignores and says how many it skipped. With `-o`, a linked file that git ignores is reported instead of copied. A committed file is never skipped, and a file you name is still converted. `--include-ignored` brings back the old behavior.
+
+### Dependencies
+
+Every dependency is at its newest version, tested with `make check` on Python 3.11, 3.12, 3.13, 3.14, and 3.15. Nothing is held.
+
+- **Runtime dependencies:** `cryptography` 51.0.1 (was 50.0.2) and `redis` 8.2.1 (was 8.2.0).
+- **Optional extras:** new for `axlib collect`, `netmiko` 4.8.0, which brings `paramiko` and its packages; for `axlib md2html`, `markdown-it-py` 4.4.0 (was 4.3.0) and `mdit-py-plugins` 0.8.0 (was 0.7.0); for `axlib parse`, `ntc-templates` 9.4.1 (was 9.4.0) and `textfsm` 2.1.2 (was 2.1.1). `rich` and `textual` were already at their newest versions.
+- **Development tools:** `ruff` 0.17.8 (was 0.17.6) and `ty` 1.5.0 (was 0.0.112).
+- A shared host that upgrades axlib also upgrades `cryptography` and `redis`, and the packages of the optional parts it has installed.
+
+### Compatibility
+
+- **`axlib md2html DIR` can write fewer pages than before,** because it skips files that git ignores. In a repository it now needs git, and it stops when git cannot answer. On a shared host, git may refuse a repository that another user owns; the error says what to do.
+- **A shared host upgrades in place** with `sudo ./axlib-1.0.12/install.sh` or `sudo /opt/shared/axlib/current/install.sh update`, keeping its options and its Python version. A host installed with `--with-all` also gets `axlib collect`.
+- **No existing command option, API, or storage format changes.**
+
+### Validation
+
+Before tagging, on the development host:
+
+```text
+make deps: make check with every dependency at its newest
+  version on CPython 3.11 to 3.15, before the new features:  570 passed on each, nothing held
+make check on the release, on CPython 3.11.18, 3.12.16,
+  3.13.18, 3.14.4, and 3.15.3 (Ruff 0.17.8, ty 1.5.0,
+  docstring audit, tests):                                   694 passed on each
+make deps-check (the release gate):                          13 of 13 dependencies newest
+make docs (strict, no broken links):                         passed
+The installer, fresh with every optional part, and upgrading
+  from 1.0.11 with a rollback and install.sh update:         passed
+axlib collect from the built wheel, against a separate SSH
+  test device:                                               passed
+twine check --strict of the built tarball and wheel:         passed
+```
+
+`axlib collect` was tested against SSH servers in a lab, with prompts like those of Cisco IOS, IOS XR, and NX-OS, Arista EOS, and Junos. It has not been run against a real network device yet, so try it on one device first. The release workflow runs every CI check again on the tag before publishing, including the installer's upgrade from 1.0.11 with a rollback, and `make deps-check`.
+
 ## 1.0.11
 
 ### Overview
