@@ -1537,8 +1537,8 @@ class SQLiteCredentialStore:
                         bytes(row["nonce"]),
                         bytes(row["ciphertext"]),
                     )
-                    for field in fields:
-                        values.pop(field, None)
+                    for name in fields:
+                        values.pop(name, None)
                     if not values:
                         connection.execute(
                             "DELETE FROM credential_records WHERE service = ?",

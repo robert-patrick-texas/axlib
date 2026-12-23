@@ -1542,8 +1542,8 @@ class CredentialFileStore:
                     f"Credential-file service does not exist: {service!r}"
                 )
             values, created_at, _ = record
-            for field in fields:
-                values.pop(field, None)
+            for name in fields:
+                values.pop(name, None)
             if not values:
                 parser.remove_section(self._section_name(service))
             else:

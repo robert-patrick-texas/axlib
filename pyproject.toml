@@ -41,8 +41,8 @@ classifiers = [
     "Topic :: System :: Networking",
 ]
 dependencies = [
-    "cryptography>=51.0.0",
-    "redis>=8.2.0",
+    "cryptography>=51.0.1",
+    "redis>=8.2.1",
 ]
 
 [project.scripts]
@@ -82,14 +82,14 @@ collect = [
 # strikethrough) with linkify-it-py, which turns bare URLs into links, and
 # mdit-py-plugins for GitHub's task-list check boxes and footnotes.
 markdown = [
-    "markdown-it-py[linkify]>=4.3.0",
-    "mdit-py-plugins>=0.7.0",
+    "markdown-it-py[linkify]>=4.4.0",
+    "mdit-py-plugins>=0.8.0",
 ]
 # `axlib parse`: the TextFSM engine plus the ntc-templates collection of
 # ~1,000 community templates for show commands on many vendors' devices.
 textfsm = [
     "ntc-templates>=9.4.1",
-    "textfsm>=2.1.1",
+    "textfsm>=2.1.2",
 ]
 tui = [
     "rich>=15.0.0",
@@ -111,8 +111,8 @@ dev = [
     # release can add newly stabilized rules, so ruff changes only through
     # `make deps`, which moves the pin to the newest release when make check
     # passes with it and holds it otherwise (docs/DEVELOPMENT.md, "Dependencies").
-    "ruff==0.17.6",
-    "ty>=1.1.0",
+    "ruff==0.17.8",
+    "ty>=1.5.0",
 ]
 
 [tool.setuptools.packages.find]
