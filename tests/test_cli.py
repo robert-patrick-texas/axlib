@@ -59,6 +59,14 @@ def test_root_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip() == axlib.__version__
 
 
+def test_collect_is_a_package_command(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        axlib_main(["collect", "--help"])
+
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: axlib collect ")
+
+
 def test_credential_file_dry_run_never_prints_values(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

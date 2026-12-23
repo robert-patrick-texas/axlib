@@ -126,6 +126,9 @@ expression. It has a `command` group and, optionally, a `host` group:
 axlib parse -p cisco_ios --marker '=+ (?P<host>\S+): (?P<command>.+?) =+$' collected.txt
 ```
 
+[`axlib collect`](COLLECT.md) logs in to your devices and writes captures with
+prompts, so they need no `--marker`.
+
 karvi's collection files put each command after a `! COMMAND` line and name
 the file after the device. [Collecting with karvi, parsing with
 axlib](KARVI.md) gives the marker for them and follows a change from
@@ -502,7 +505,8 @@ template_dirs = ["textfsm", "/opt/netops/textfsm"]   # relative to this file
 Platform names are netmiko's device types: `cisco_ios` (which ntc-templates
 also uses for IOS-XE), `cisco_nxos`, `cisco_xr`, `arista_eos`,
 `juniper_junos`, `hp_comware`, `huawei_vrp`, and so on. An unknown name gets
-a suggestion (`cisco_xe` → `cisco_ios`).
+a suggestion (`cisco_xe` → `cisco_ios`). [`axlib collect`](COLLECT.md) uses the
+same default platform.
 
 `axlib.toml` is found as for every axlib command: `--config`, then
 `AXLIB_CONFIG_FILE`, then the file recorded by `install.sh`. Parsing needs no

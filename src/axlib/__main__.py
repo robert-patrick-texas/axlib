@@ -6,15 +6,16 @@
 The package command groups text processing, credential diagnostics, AES-256-GCM
 text-file management, encrypted SQLite management, the optional full-screen
 credential manager, the shell-session credential loaders, a RADIUS login
-check, TextFSM parsing of show-command output, and Markdown-to-HTML
-conversion behind discoverable subcommands. Existing module commands and
-Python imports remain available, so engineers can move gradually from a shell
-pipeline to reusable Python functions.
+check, collection of show-command output from devices, TextFSM parsing of that
+output, and Markdown-to-HTML conversion behind discoverable subcommands.
+Existing module commands and Python imports remain available, so engineers can
+move gradually from a shell pipeline to reusable Python functions.
 
 Dependencies vary by command: text filters use only the standard library,
-credential commands need the packages documented in ``docs/CREDENTIALS.md``, and
-``parse`` needs the ``textfsm`` extra (``docs/PARSING.md``), and ``md2html`` the
-``markdown`` extra (``docs/MARKDOWN.md``).
+credential commands need the packages documented in ``docs/CREDENTIALS.md``,
+``collect`` needs the ``collect`` extra (``docs/COLLECT.md``), ``parse`` the
+``textfsm`` extra (``docs/PARSING.md``), and ``md2html`` the ``markdown`` extra
+(``docs/MARKDOWN.md``).
 
 Example:
     ``python -m axlib tf variables -v hostname=edge-01 template.txt``
@@ -42,6 +43,7 @@ COMMANDS = (
     "netenv-set",
     "netenv-clear",
     "radius",
+    "collect",
     "parse",
     "md2html",
 )
@@ -84,7 +86,8 @@ def _load_command(command: str) -> CommandMain:
     Args:
         command (str): One of ``tf``, ``credentials``, ``credential-file``,
             ``credential-db``, ``credential-tui``, ``netenv-set``,
-            ``netenv-clear``, ``radius``, ``parse``, or ``md2html``.
+            ``netenv-clear``, ``radius``, ``collect``, ``parse``, or
+            ``md2html``.
 
     Returns:
         CommandMain: Callable accepting an optional argument sequence.
@@ -125,6 +128,12 @@ def _load_command(command: str) -> CommandMain:
         return clear_main
     if command == "radius":
         from .radius import main
+
+        return main
+    if command == "collect":
+        # netmiko is imported only when a collection starts, so this succeeds
+        # even when the optional extra is not installed.
+        from .collect.__main__ import main
 
         return main
     if command == "parse":

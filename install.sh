@@ -6,7 +6,7 @@
 #
 #   tar xzf axlib-<version>.tar.gz
 #   sudo ./axlib-<version>/install.sh [--with-netenv] [--with-tui] [--with-textfsm]
-#                                     [--with-markdown] [--with-all]
+#                                     [--with-markdown] [--with-collect] [--with-all]
 #
 # Once installed, the same script installs the latest GitHub release:
 #   sudo /opt/shared/axlib/current/install.sh update [--dry-run] [--proxy URL] [-k]
@@ -53,6 +53,7 @@ DATA_DIR=/var/lib/axlib
 WITH_TUI=
 WITH_TEXTFSM=
 WITH_MARKDOWN=
+WITH_COLLECT=
 WITH_NETENV=
 # 1 turns every optional part on, now and in later runs (see below).
 WITH_ALL=0
@@ -91,10 +92,15 @@ Options:
   --with-textfsm      also install show-command parsing, axlib parse
                       (axlib[textfsm]: TextFSM and ntc-templates), and create
                       CONFIG_DIR/textfsm for the team's own templates
-  --no-textfsm        remove show-command parsing (the templates are kept)
+  --no-textfsm        remove show-command parsing (the templates are kept).
+                      netmiko needs the same two packages, so they stay while
+                      axlib collect is installed.
   --with-markdown     also install Markdown-to-HTML conversion, axlib md2html
                       (axlib[markdown]: markdown-it-py)
   --no-markdown       remove Markdown-to-HTML conversion
+  --with-collect      also install show-command collection, axlib collect
+                      (axlib[collect]: netmiko)
+  --no-collect        remove show-command collection
   --with-all          install every optional part above, now and in later runs,
                       including parts a newer release adds; a later --no-
                       option for one part (such as --no-tui) leaves that part
@@ -107,8 +113,8 @@ Options:
   -h, --help          show this help
 
 Without --with-all, --with-tui/--no-tui, --with-textfsm/--no-textfsm,
---with-markdown/--no-markdown, or --with-netenv/--no-netenv, the host keeps
-its current choice.
+--with-markdown/--no-markdown, --with-collect/--no-collect, or
+--with-netenv/--no-netenv, the host keeps its current choice.
 
 Update (on a host this installer set up; it takes only these options):
   update              download the latest axlib release from GitHub, check it
@@ -312,6 +318,8 @@ while [ $# -gt 0 ]; do
     --no-textfsm) WITH_TEXTFSM=0 WITH_ALL=0 ;;
     --with-markdown) WITH_MARKDOWN=1 ;;
     --no-markdown) WITH_MARKDOWN=0 WITH_ALL=0 ;;
+    --with-collect) WITH_COLLECT=1 ;;
+    --no-collect) WITH_COLLECT=0 WITH_ALL=0 ;;
     --with-netenv) WITH_NETENV=1 ;;
     --no-netenv) WITH_NETENV=0 ;;
     --no-store) CREATE_STORE=0 ;;
@@ -377,7 +385,7 @@ has_extra() {
 # option clears it.  A part that a later release adds belongs in this list
 # too, so upgrading a host installed with --with-all also installs that part.
 if [ "$WITH_ALL" -eq 1 ]; then
-    WITH_TUI=1 WITH_TEXTFSM=1 WITH_MARKDOWN=1
+    WITH_TUI=1 WITH_TEXTFSM=1 WITH_MARKDOWN=1 WITH_COLLECT=1
 fi
 
 # Options not given and not recorded keep what the host has, so the first run
@@ -390,6 +398,9 @@ if [ -z "$WITH_TEXTFSM" ]; then
 fi
 if [ -z "$WITH_MARKDOWN" ]; then
     if has_extra markdown; then WITH_MARKDOWN=1; else WITH_MARKDOWN=0; fi
+fi
+if [ -z "$WITH_COLLECT" ]; then
+    if has_extra collect; then WITH_COLLECT=1; else WITH_COLLECT=0; fi
 fi
 if [ -z "$WITH_NETENV" ]; then
     if [ -e /etc/profile.d/axlib-netenv.sh ]; then WITH_NETENV=1; else WITH_NETENV=0; fi
@@ -485,6 +496,11 @@ if [ "$WITH_MARKDOWN" -eq 1 ]; then
     EXTRAS+=(--extra markdown)
 elif has_extra markdown; then
     UNWANTED+=("Markdown-to-HTML conversion (axlib[markdown])")
+fi
+if [ "$WITH_COLLECT" -eq 1 ]; then
+    EXTRAS+=(--extra collect)
+elif has_extra collect; then
+    UNWANTED+=("show-command collection (axlib[collect])")
 fi
 if [ "${#UNWANTED[@]}" -gt 0 ]; then
     # uv add keeps the extras of an existing requirement, so drop it first.
@@ -592,6 +608,7 @@ WITH_ALL='$WITH_ALL'
 WITH_TUI='$WITH_TUI'
 WITH_TEXTFSM='$WITH_TEXTFSM'
 WITH_MARKDOWN='$WITH_MARKDOWN'
+WITH_COLLECT='$WITH_COLLECT'
 WITH_NETENV='$WITH_NETENV'
 CREATE_STORE='$CREATE_STORE'
 UV_BIN='$UV_BIN'
@@ -676,6 +693,11 @@ fi
 if [ "$WITH_MARKDOWN" -eq 1 ]; then
     cat <<EOF
   Markdown:      axlib md2html notes.md   (writes notes.html; docs/MARKDOWN.md)
+EOF
+fi
+if [ "$WITH_COLLECT" -eq 1 ]; then
+    cat <<EOF
+  Collecting:    axlib collect -p cisco_ios -o before -c 'show cdp neighbors' sw1   (docs/COLLECT.md)
 EOF
 fi
 cat <<EOF

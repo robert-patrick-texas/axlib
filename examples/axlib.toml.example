@@ -51,6 +51,7 @@ key_prefix = "axlib"                       # default "": hashes named <prefix>:<
 # Template directories are searched before ntc-templates; relative paths are
 # resolved from this file's directory.  Without template_dirs, a "textfsm"
 # directory beside this file is used when it exists.
+# axlib collect logs in with the same default platform (docs/COLLECT.md).
 [textfsm]
 platform = "cisco_ios"
 template_dirs = ["textfsm"]

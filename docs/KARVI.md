@@ -12,6 +12,9 @@ collect after it, and read only what changed.
 | Turn the text into records | `axlib parse` | A table, JSON lines, or a JSON snapshot |
 | Compare before with after | `axlib parse diff` | Only the records that changed |
 
+The other way to collect is `axlib collect`, a part of axlib itself. [Collect
+or karvi?](COLLECT.md#collect-or-karvi) says when each one fits.
+
 This guide follows one change from start to finish on Cisco IOS XE and IOS
 XR. The first check is the one a network operations team cares about most:
 did every CDP, LLDP, and routing-protocol neighbor come back? After that come
@@ -173,8 +176,9 @@ to every device name.
 - **Use `--continue-device-on-error`.** Without it, a command a device rejects
   stops that device, and with a fresh directory it gets no file at all. With
   it, the file is written and the rejected command's block holds the device's
-  error text. axlib then reports that one command as failed to parse, and
-  parses the rest.
+  error text. axlib reports some of these commands as failed to parse, but
+  some templates read the error text as an empty table. So look for rejected
+  commands in karvi's output. Its exit status isn't 0 then either.
 - **Use `run` or `command` for a change window, not `crun`.** `karvi crun`, the
   scheduled collection, drops lines that change on every run. On IOS XE it
   drops the ` uptime is ` line of `show version`, so the uptime fields come
@@ -607,8 +611,8 @@ When nothing changed, the report is one line, such as
 ### In scripts: exit status and JSON
 
 `axlib parse diff` exits with 0 when nothing differs, 1 when something does,
-and 2 when the comparison couldn't be made or a command failed to parse (a
-rejected command, for example). A script can stop on 2 and ask for review on 1.
+and 2 when the comparison couldn't be made or a command failed to parse (some
+rejected commands do). A script can stop on 2 and ask for review on 1.
 
 `--json` prints every compared command with its changes, whole records
 included, for a ticket system or a dashboard:
@@ -794,5 +798,6 @@ own templates](PARSING.md#adding-your-own-templates).
 - [Parsing show commands](PARSING.md): capture formats, every option, settings,
   your own templates, the profile of each command, and the exit status of each
   command.
+- [Collecting show commands](COLLECT.md): the same work with `axlib collect`.
 - karvi's `docs/COLLECTION.md`: collection files, `crun`, and its drop lists
   and masks.

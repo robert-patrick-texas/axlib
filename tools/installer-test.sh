@@ -12,13 +12,15 @@
 # container with Docker, mounts itself, the release tarballs, and the host's
 # uv binary read-only, and runs again inside the container, as root, where it
 # installs the release with every optional part (--with-all), checks the
-# result, then removes parsing (--no-textfsm) and checks that only parsing
-# and the recorded --with-all are gone.
+# result, then removes parsing and collecting (--no-textfsm --no-collect) and
+# checks that only those two and the recorded --with-all are gone.  They go
+# together because netmiko, which axlib collect uses, needs the packages of
+# axlib parse: with --no-textfsm alone they would stay.
 #
 # With --from, it tests what an administrator does instead:
 #   1. install the old release with the credential manager (--with-tui),
-#   2. upgrade to the new one, adding parsing and Markdown, and check that the
-#      recorded options kept the credential manager,
+#   2. upgrade to the new one, adding parsing, Markdown, and collecting, and
+#      check that the recorded options kept the credential manager,
 #   3. roll back to the old release as docs/INSTALL.md describes,
 #   4. upgrade again with `install.sh update`, from a stand-in for GitHub that
 #      offers the new release: a tarball that does not match its digest is
@@ -113,7 +115,8 @@ check_recorded() {
 }
 
 # check_release VERSION PART...: the axlib command runs VERSION, current names
-# it, and each optional PART (tui, textfsm, markdown) is recorded and importable.
+# it, and each optional PART (tui, textfsm, markdown, collect) is recorded and
+# importable.
 check_release() {
     local version=$1 part module status=0
     shift
@@ -130,6 +133,7 @@ check_release() {
         tui) module=textual ;;
         textfsm) module=ntc_templates ;;
         markdown) module=markdown_it ;;
+        collect) module=netmiko ;;
         *) die "unknown optional part: $part" ;;
         esac
         check_recorded "WITH_${part^^}" 1
@@ -294,7 +298,7 @@ check_update() {
 }
 
 in_container() {
-    local new=$1 old=${2:-} tarball
+    local new=$1 old=${2:-} tarball module
     apt-get -qq update
     apt-get -qq install -y ca-certificates curl >/dev/null
     cd /tmp
@@ -302,7 +306,7 @@ in_container() {
 
     if [ -z "$old" ]; then
         install_release "$new" --with-all
-        check_release "$new" tui textfsm markdown
+        check_release "$new" tui textfsm markdown collect
         check_recorded WITH_ALL 1
         start_github
         serve_release "$new"
@@ -311,19 +315,23 @@ in_container() {
         useradd --groups netops alice
         check_up_to_date "$new" alice
 
-        # Not --no-markdown: rich and textual need markdown-it-py too.
-        install_release "$new" --no-textfsm
+        # Both parts, because netmiko needs ntc_templates.  Not --no-markdown:
+        # rich and textual need markdown-it-py too.
+        install_release "$new" --no-textfsm --no-collect
         check_release "$new" tui markdown
         check_recorded WITH_ALL 0
         check_recorded WITH_TEXTFSM 0
-        if "$PREFIX/.venv/bin/python" -c "import ntc_templates" 2>/dev/null; then
-            die "--no-textfsm left ntc_templates installed"
-        fi
+        check_recorded WITH_COLLECT 0
+        for module in netmiko ntc_templates; do
+            if "$PREFIX/.venv/bin/python" -c "import $module" 2>/dev/null; then
+                die "--no-textfsm --no-collect left $module installed"
+            fi
+        done
     else
         install_release "$old" --with-tui
         check_release "$old" tui
-        install_release "$new" --with-textfsm --with-markdown
-        check_release "$new" tui textfsm markdown
+        install_release "$new" --with-textfsm --with-markdown --with-collect
+        check_release "$new" tui textfsm markdown collect
 
         say "Rolling back to axlib $old"
         axuv add --upgrade-package axlib --reinstall-package axlib \
@@ -333,7 +341,7 @@ in_container() {
 
         start_github
         check_update "$old" "$new"
-        check_release "$new" tui textfsm markdown
+        check_release "$new" tui textfsm markdown collect
     fi
     say "install.sh test passed"
 }

@@ -73,11 +73,12 @@ keeps new files in the `netops` group.
   `releases.astral.sh` (older uv releases use GitHub), and `cryptography`,
   `redis`, and `setuptools` from the package index, plus the packages of each
   optional part chosen below (`textual` and `rich`; `textfsm` and
-  `ntc-templates`; `markdown-it-py`, `linkify-it-py`, and `mdit-py-plugins`).
+  `ntc-templates`; `markdown-it-py`, `linkify-it-py`, and `mdit-py-plugins`;
+  `netmiko`).
   See [Offline hosts](#offline-hosts).
 - `curl`, and access to `api.github.com` and `github.com`, only for
   `install.sh update` (see [Upgrading axlib](#upgrading-axlib)).
-- About 150 MB in `/opt/shared`.
+- About 150 MB in `/opt/shared`, and up to 35 MB more for the optional parts.
 
 ## Options
 
@@ -96,9 +97,10 @@ sudo ./install.sh [options]
 | `--config-dir DIR` | `/etc/axlib` | Configuration and key directory |
 | `--data-dir DIR` | `/var/lib/axlib` | Database directory |
 | `--with-tui` / `--no-tui` | off | Install or remove the full-screen credential manager (`axlib credential-tui`) |
-| `--with-textfsm` / `--no-textfsm` | off | Install or remove show-command parsing (`axlib parse`: TextFSM and the ntc-templates collection, about 5 MB), and create `/etc/axlib/textfsm` for shared templates. `--no-textfsm` keeps the templates. |
+| `--with-textfsm` / `--no-textfsm` | off | Install or remove show-command parsing (`axlib parse`: TextFSM and the ntc-templates collection, about 5 MB), and create `/etc/axlib/textfsm` for shared templates. `--no-textfsm` keeps the templates. It also leaves the two packages in place while `axlib collect` is installed, because netmiko needs them; to remove them, give `--no-collect` too. |
 | `--with-markdown` / `--no-markdown` | off | Install or remove Markdown-to-HTML conversion (`axlib md2html`: markdown-it-py and two small companions, under 1 MB). See [MARKDOWN.md](MARKDOWN.md). |
-| `--with-all` | off | Install every optional part above (`--with-tui`, `--with-textfsm`, and `--with-markdown`), and keep doing so on later runs, including any part a newer release adds. A later `--no-` option for one part, such as `--no-tui`, leaves that part out and ends `--with-all`. It does not include `--with-netenv`. |
+| `--with-collect` / `--no-collect` | off | Install or remove show-command collection (`axlib collect`: netmiko and the packages it needs, about 25 MB with TextFSM and ntc-templates). See [COLLECT.md](COLLECT.md). |
+| `--with-all` | off | Install every optional part above (`--with-tui`, `--with-textfsm`, `--with-markdown`, and `--with-collect`), and keep doing so on later runs, including any part a newer release adds. A later `--no-` option for one part, such as `--no-tui`, leaves that part out and ends `--with-all`. It does not include `--with-netenv`. |
 | `--with-netenv` / `--no-netenv` | off | Install or remove the login snippet that exports `NETUSER`/`NETPASS`/`NETENABLE` in every interactive login. `/etc/profile.d` is read by login shells, such as an SSH session. Read [NETENV.md](NETENV.md) first. |
 | `--no-store` / `--store` | store on | Skip, or go back to, creating and verifying the SQLite store and key. Skip it when using the encrypted text store instead. With `--no-store`, a new `axlib.toml` has `enabled = false` under `[sqlite]`. An existing `axlib.toml` is never changed, so edit its `enabled` line yourself. To add the store later, set `enabled = true` and run the installer with `--store`. |
 
@@ -140,6 +142,7 @@ WITH_ALL='1'
 WITH_TUI='1'
 WITH_TEXTFSM='1'
 WITH_MARKDOWN='1'
+WITH_COLLECT='1'
 WITH_NETENV='0'
 CREATE_STORE='1'
 UV_BIN='/usr/local/bin/uv'
@@ -163,9 +166,10 @@ To change an option, run the installer again with the new option rather than
 editing the file. On a host installed by an older installer that wrote no
 record, the first run without `--with-tui`/`--no-tui` or
 `--with-netenv`/`--no-netenv` keeps the TUI and the login snippet as they are.
-The same goes for a record written before `--with-textfsm` or
-`--with-markdown` existed: the first run without the option, or its `--no-`
-form, keeps that part installed or not installed, as it finds it.
+The same goes for a record written before `--with-textfsm`,
+`--with-markdown`, or `--with-collect` existed: the first run without the
+option, or its `--no-` form, keeps that part installed or not installed, as it
+finds it.
 
 ## What the installer does
 
@@ -180,9 +184,9 @@ form, keeps that part installed or not installed, as it finds it.
 4. Copies the release to `/opt/shared/axlib/releases/axlib-<version>/`,
    builds its wheel, and adds the wheel to the `/opt/shared/axlib` uv project
    with `uv add`. `uv.lock` records the exact versions installed. A part
-   turned off with `--no-tui`, `--no-textfsm`, or `--no-markdown` is removed
-   from the project, and `uv sync` uninstalls the packages that nothing else
-   needs.
+   turned off with `--no-tui`, `--no-textfsm`, `--no-markdown`, or
+   `--no-collect` is removed from the project, and `uv sync` uninstalls the
+   packages that nothing else needs.
 5. Links `/usr/local/bin/axlib` and checks that `axlib version` runs. Only
    then does it point `current` at the new release, so if the build,
    `uv add`, or the check fails, the installer stops with an error and
@@ -235,7 +239,7 @@ with `--store`.
 Edit it to add a shared fallback account, Redis caching, or the encrypted text
 store. [CREDENTIALS.md](CREDENTIALS.md#settings-reference) describes every
 option. Uncomment `[textfsm]` to give every operator a default platform for
-`axlib parse`. `axlib md2html` needs no settings.
+`axlib parse` and `axlib collect`. `axlib md2html` needs no settings.
 
 ## For administrators: maintaining the shared environment
 
@@ -325,6 +329,10 @@ axlib-site v0.1.0
 └── scrapli v2026.2.20
 ```
 
+`--with-collect` installs netmiko too, but `--no-collect` later removes it. When
+your team's own scripts import netmiko, add it with `axuv` as well, and it
+stays.
+
 Check the result as an ordinary user:
 
 ```bash
@@ -402,7 +410,7 @@ axlib <latest> is available.  Without --dry-run, update would:
      and check it against GitHub's digest, sha256:...
   2. Unpack it in a temporary directory and run its install.sh, which starts
      from the options in /etc/axlib/install.env:
-     WITH_ALL='1' WITH_TUI='1' WITH_TEXTFSM='1' WITH_MARKDOWN='1' WITH_NETENV='0' CREATE_STORE='1'
+     WITH_ALL='1' WITH_TUI='1' WITH_TEXTFSM='1' WITH_MARKDOWN='1' WITH_COLLECT='1' WITH_NETENV='0' CREATE_STORE='1'
   3. Keep /etc/axlib/axlib.toml, the credential stores and
      their keys, and the libraries added with axuv.
   4. Keep axlib <installed> in /opt/shared/axlib/releases for a rollback.
@@ -519,6 +527,10 @@ axuv add --upgrade-package axlib --reinstall-package axlib \
 ln -sfn releases/axlib-<old-version> /opt/shared/axlib/current
 axlib version
 ```
+
+uv warns that the old release `does not have an extra named ...` when it lacks
+a part you installed, such as `collect`. The roll back still works. That
+part's command is gone until you upgrade again.
 
 Storage formats are versioned and never migrated. A release that changes a
 format says so in `RELEASE_NOTES.md`, and older releases then refuse the newer

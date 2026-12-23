@@ -49,10 +49,10 @@ make build
 | `make help` | List the targets. |
 
 The `dev` dependency group includes every optional extra of the project
-(`axlib[markdown,textfsm,tui]`), so a plain `uv sync` installs Textual,
-TextFSM, and markdown-it-py, `ty` can check `axlib.credentials.tui`,
-`axlib.parse`, and `axlib.md2html`, and pytest exercises them. Add
-dependencies with `uv add`: `uv add --optional EXTRA ...` for a package only
+(`axlib[collect,markdown,textfsm,tui]`), so a plain `uv sync` installs
+Textual, TextFSM, markdown-it-py, and netmiko, `ty` can check
+`axlib.credentials.tui`, `axlib.parse`, `axlib.md2html`, and
+`axlib.collect`, and pytest exercises them. Add dependencies with `uv add`: `uv add --optional EXTRA ...` for a package only
 one optional part needs (then add the extra to the `dev` group if it is new),
 `uv add --dev ...` for tooling, never `pip install`.
 
@@ -64,6 +64,7 @@ one optional part needs (then add the extra to the `dev` group if it is new),
 | `credentials/` | Settings, the lookup chain (`manager.py`, `providers.py`), the two encrypted stores, `StoreAdmin`, the CLIs, `netenv`, and the optional TUI. See [Credential administration layers](#credential-administration-layers). |
 | `radius.py` | `axlib radius`, a standard-library RADIUS client. |
 | `parse/` | `axlib parse`, in the order data flows: `capture.py` cuts captures into commands, `templates.py` finds each command's template, `snapshot.py` runs TextFSM, `normalize.py` makes records comparable, and `diff.py` compares snapshots. `settings.py` reads `[textfsm]`; `errors.py` holds the exceptions. |
+| `collect/` | `axlib collect`: `device.py` logs in to one device through netmiko and runs the commands, and `runner.py` checks the request, guards against account lockout, runs the devices in parallel, and writes the files and the report. `errors.py` holds the exceptions. |
 | `md2html/` | `axlib md2html`: `render.py` parses Markdown and gives headings anchors, `site.py` finds files and rewrites and checks links, `gitignore.py` asks git which files it ignores, `page.py` holds the HTML layout. |
 | `tf/` | The text filters, one module per filter, sharing `_cli.py`. |
 | `calc.py` | Teaching examples. |
@@ -71,10 +72,11 @@ one optional part needs (then add the extra to the `dev` group if it is new),
 A credential lookup flows from `secrets.getkeys()` through `config.py`
 (settings loaded once) to `credentials.manager.lookup_values()`, which asks
 the environment, then the Redis cache, then the SQLite store, then the text
-store. The `tf`, `parse`, and `md2html` packages load their exported names
-lazily, from a table that `__getattr__` reads (`_FILTER_EXPORTS` in `tf`,
-`_LAZY_EXPORTS` in the others); in `tf` and `parse`, whose modules also run
-on their own, this keeps `python -m` on one module from importing it twice.
+store. The `tf`, `parse`, `collect`, and `md2html` packages load their
+exported names lazily, from a table that `__getattr__` reads
+(`_FILTER_EXPORTS` in `tf`, `_LAZY_EXPORTS` in the others); in `tf` and
+`parse`, whose modules also run on their own, this keeps `python -m` on one
+module from importing it twice.
 
 ## Test strategy
 
@@ -318,10 +320,12 @@ points at it, `axlib credentials network` can read its configuration,
 `WITH_ALL` and each optional part are recorded in `/etc/axlib/install.env`,
 and each part is importable. `install.sh update --dry-run`, as root and as a
 member of `netops`, must find it up to date. A second run with `--no-textfsm`
-must record `WITH_ALL='0'`, uninstall ntc-templates, and keep the other parts.
+and `--no-collect` must record `WITH_ALL='0'`, uninstall ntc-templates and
+netmiko, and keep the other parts. It turns both off because netmiko needs
+TextFSM and ntc-templates: they stay as long as `axlib collect` is installed.
 With `FROM`, it installs the old release with the credential manager only,
-upgrades and adds parsing and Markdown (checking that the recorded option
-kept the credential manager), rolls back as
+upgrades and adds parsing, Markdown, and collecting (checking that the
+recorded option kept the credential manager), rolls back as
 [INSTALL.md](INSTALL.md#rolling-back-axlib) describes, and upgrades again
 with the new release's `install.sh update`. A static web server on
 `127.0.0.1`, named by `UPDATE_URL`, stands in for GitHub's API and offers the

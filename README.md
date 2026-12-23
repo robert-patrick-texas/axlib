@@ -23,6 +23,7 @@ Axlib is an educational Python package for Network Operations staff building aut
 - `axlib netenv-set` / `axlib netenv-clear` load `NETUSER`, `NETPASS`, and `NETENABLE` into an operator's shell at SSH login, and clear them again.
 - `axlib radius` checks a username and password against a RADIUS server, as a network device would, and reports Accept, Reject, or Challenge.
 - `axlib parse` parses show-command output with TextFSM (the ntc-templates collection plus your own `.textfsm` files), and `axlib parse diff` compares collections taken before and after a change record by record, so neighbors listed in another order or hold times that ticked down are not reported as changes.
+- `axlib collect` logs in to many devices at once, runs your show commands, and saves one file per device for `axlib parse`. It checks SSH host keys, and it stops at the first refused login instead of trying a wrong password on every device.
 - `axlib md2html` converts Markdown runbooks and notes into HTML pages with a sidebar listing every page and section, and checks every link between them. This documentation site is built with it.
 
 ## Install
@@ -51,6 +52,12 @@ Add Markdown-to-HTML conversion (`axlib md2html`):
 uv add 'axlib[markdown]'
 ```
 
+Add show-command collection (`axlib collect`):
+
+```bash
+uv add 'axlib[collect]'
+```
+
 To install axlib for every operator on a shared Linux host (a shared Python in `/opt/shared/python`, axlib in `/opt/shared/axlib`, and a ready `netops` credential store), unpack a release tarball and run its installer:
 
 ```bash
@@ -58,9 +65,9 @@ tar xzf axlib-<version>.tar.gz
 sudo ./axlib-<version>/install.sh
 ```
 
-The installer records its options in `/etc/axlib/install.env`, so the `axlib` command finds `/etc/axlib/axlib.toml` without `--config`, and upgrades need no options. `--with-tui`, `--with-textfsm`, and `--with-markdown` add the optional parts below, and `--with-all` adds every one of them, including any that a later release adds. Administrators add libraries such as netmiko for every script with `sudo axuv add netmiko`; `axuv` runs uv on the shared environment with the installer's settings. Later, `sudo /opt/shared/axlib/current/install.sh update` upgrades to the latest GitHub release after checking its SHA-256 digest, and `update --dry-run` only reports whether there is one; `--proxy URL` sends the downloads through a proxy. See [docs/INSTALL.md](docs/INSTALL.md) for options, upgrades, rollback, and backups.
+The installer records its options in `/etc/axlib/install.env`, so the `axlib` command finds `/etc/axlib/axlib.toml` without `--config`, and upgrades need no options. `--with-tui`, `--with-textfsm`, `--with-markdown`, and `--with-collect` add the optional parts below, and `--with-all` adds every one of them, including any that a later release adds. Administrators add libraries such as netmiko for every script with `sudo axuv add netmiko`; `axuv` runs uv on the shared environment with the installer's settings. Later, `sudo /opt/shared/axlib/current/install.sh update` upgrades to the latest GitHub release after checking its SHA-256 digest, and `update --dry-run` only reports whether there is one; `--proxy URL` sends the downloads through a proxy. See [docs/INSTALL.md](docs/INSTALL.md) for options, upgrades, rollback, and backups.
 
-Runtime dependencies are limited to `cryptography` and `redis`. Redis is imported only when caching is enabled. The optional `tui` extra adds `textual` and `rich`, the optional `textfsm` extra adds `textfsm` and `ntc-templates`, and the optional `markdown` extra adds `markdown-it-py`, `linkify-it-py`, and `mdit-py-plugins`.
+Runtime dependencies are limited to `cryptography` and `redis`. Redis is imported only when caching is enabled. The optional `tui` extra adds `textual` and `rich`, the optional `textfsm` extra adds `textfsm` and `ntc-templates`, the optional `markdown` extra adds `markdown-it-py`, `linkify-it-py`, and `mdit-py-plugins`, and the optional `collect` extra adds `netmiko`.
 
 ## Existing automation API
 
@@ -143,6 +150,24 @@ print(result.reply.code_name, result.accepted)
 ```
 
 It works over IPv4 and IPv6: a server name with both kinds of address is tried at each in turn until one answers, and `-4` or `-6` uses one only. The exit status is 0 for Access-Accept, 1 for Reject or Challenge, 2 for errors, and 3 when no reply arrives. `--json` prints the full result. The module uses only the standard library and is checked against the RFC 2865 test vectors. See [docs/RADIUS.md](docs/RADIUS.md).
+
+## Show-command collection
+
+Save the output of show commands from many devices, one file per device:
+
+```bash
+axlib collect -p cisco_ios -o before --hosts hosts.txt -c 'show cdp neighbors' -c 'show ip arp'
+```
+
+```text
+sw1: 2 commands -> before/sw1.txt
+rtr1: 2 commands -> before/rtr1.txt
+2 devices: 2 collected, 0 failed
+```
+
+After the change, collect into `after` and run `axlib parse diff -p cisco_ios before after` to see only what changed.
+
+The login comes from `ax.getkeys()`, never from the command line. Each device's host key must be in `~/.ssh/known_hosts`. Until one device accepts the login, devices are tried one at a time, and a refused login stops the run, so a wrong password doesn't lock the account by failing on every device at once. Only show commands are accepted, and a device's file is written only when every command's output was read. `axlib.collect.collect()` does the same from Python. See [docs/COLLECT.md](docs/COLLECT.md), which also says when [karvi](docs/KARVI.md) fits better.
 
 ## Show-command parsing
 
@@ -240,6 +265,7 @@ Every command is a subcommand of `axlib` (also `python -m axlib`), and most also
 | `axlib netenv-set`, `axlib netenv-clear` | `axlib-netenv-set`, `axlib-netenv-clear`, `python -m axlib.credentials.netenv set` (or `clear`) | Load or clear `NETUSER`, `NETPASS`, and `NETENABLE` in a shell. | [NETENV.md](docs/NETENV.md) |
 | `axlib radius` | `axlib-radius`, `python -m axlib.radius` | Check a login against a RADIUS server. | [RADIUS.md](docs/RADIUS.md) |
 | `axlib parse`, `axlib parse diff`, `axlib parse templates`, `axlib parse split` | `axlib-parse`, `python -m axlib.parse` | Parse and compare show-command output (`textfsm` extra). | [PARSING.md](docs/PARSING.md) |
+| `axlib collect` | `axlib-collect`, `python -m axlib.collect` | Save show-command output from many devices over SSH (`collect` extra). | [COLLECT.md](docs/COLLECT.md) |
 | `axlib md2html` | `axlib-md2html`, `python -m axlib.md2html` | Convert Markdown to HTML pages (`markdown` extra). | [MARKDOWN.md](docs/MARKDOWN.md) |
 | `axlib tf FILTER` | `axlib-tf`, `axlib-tf-FILTER`, `python -m axlib.tf` | Text filters for pipelines. | [TEXT_FILTERS.md](docs/TEXT_FILTERS.md) |
 | | `python -m axlib.credentials.admin`, `python -m axlib.credentials.profiles` | Check every configured store; list record profiles. | [CREDENTIALS.md](docs/CREDENTIALS.md) |
@@ -256,6 +282,7 @@ The guides below are also published as a website, <https://robert-patrick-texas.
 - [docs/NETENV.md](docs/NETENV.md) — loading credentials into SSH sessions with `netenv-set` / `netenv-clear`: setup, warnings, and troubleshooting.
 - [docs/RADIUS.md](docs/RADIUS.md) — checking a login against a RADIUS server with `axlib radius`: options, exit status, Python API, how it works, and troubleshooting.
 - [docs/PARSING.md](docs/PARSING.md) — parsing show commands with `axlib parse` and comparing collections with `axlib parse diff`: capture formats, output, adding your own TextFSM templates, Python API, and troubleshooting.
+- [docs/COLLECT.md](docs/COLLECT.md) — collecting show commands from many devices with `axlib collect`: a maintenance window from start to finish, credentials, host keys, exit status, Python API, and when to use karvi instead.
 - [docs/KARVI.md](docs/KARVI.md) — collecting with karvi and parsing with axlib: platform names, output as tables, JSON lines, and snapshots, how Cisco output is normalized, and comparing interface status, routes, ARP, and MAC tables before and after a change.
 - [docs/MARKDOWN.md](docs/MARKDOWN.md) — converting Markdown to HTML pages with `axlib md2html`: what is converted, the page layout, link checking, Python API, and publishing a site.
 - [docs/CREDENTIAL_FILE.md](docs/CREDENTIAL_FILE.md) — the encrypted text store: its file format, every Python method with an example, and its command line.

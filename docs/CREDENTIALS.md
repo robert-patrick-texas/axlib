@@ -94,7 +94,7 @@ cache_ttl = 900
 key_prefix = "axlib"
 ```
 
-[examples/axlib.toml.example](../examples/axlib.toml.example) is the complete sample to copy. Its `[textfsm]` table belongs to `axlib parse` (see [PARSING.md](PARSING.md)). Every credential setting is listed in the [Settings reference](#settings-reference) below.
+[examples/axlib.toml.example](../examples/axlib.toml.example) is the complete sample to copy. Its `[textfsm]` table belongs to `axlib parse` (see [PARSING.md](PARSING.md)); `axlib collect` reads its `platform` too. Every credential setting is listed in the [Settings reference](#settings-reference) below.
 
 axlib reads one TOML file and never searches directories for it. It uses the first of:
 

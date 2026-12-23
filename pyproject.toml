@@ -20,6 +20,8 @@ keywords = [
     "aes-gcm",
     "redis",
     "radius",
+    "ssh",
+    "netmiko",
     "textfsm",
     "parsing",
     "markdown",
@@ -51,6 +53,7 @@ axlib-credential-tui = "axlib.credentials.tui:main"
 axlib-netenv-set = "axlib.credentials.netenv:set_main"
 axlib-netenv-clear = "axlib.credentials.netenv:clear_main"
 axlib-radius = "axlib.radius:main"
+axlib-collect = "axlib.collect.__main__:main"
 axlib-parse = "axlib.parse.__main__:main"
 axlib-md2html = "axlib.md2html.__main__:main"
 axlib-tf = "axlib.tf.__main__:main"
@@ -70,6 +73,11 @@ Documentation = "https://robert-patrick-texas.github.io/axlib/"
 Issues = "https://github.com/robert-patrick-texas/axlib/issues"
 
 [project.optional-dependencies]
+# `axlib collect`: SSH sessions to many vendors' devices.  netmiko's platform
+# names are the ones ntc-templates, and so `axlib parse`, use.
+collect = [
+    "netmiko>=4.8.0",
+]
 # `axlib md2html`: markdown-it-py (CommonMark plus GitHub's tables and
 # strikethrough) with linkify-it-py, which turns bare URLs into links, and
 # mdit-py-plugins for GitHub's task-list check boxes and footnotes.
@@ -96,7 +104,7 @@ build-backend = "setuptools.build_meta"
 dev = [
     # Developers always get every optional extra, so `ty` can check and pytest
     # can exercise axlib.credentials.tui and axlib.parse after a plain `uv sync`.
-    "axlib[markdown,textfsm,tui]",
+    "axlib[collect,markdown,textfsm,tui]",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     # Pinned exactly: `select = ["ALL"]` in [tool.ruff.lint] means every ruff
