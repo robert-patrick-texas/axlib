@@ -197,6 +197,9 @@ make deps-check    # tools/dependencies.py check: the release gate
    this step. Then `uv lock --upgrade` updates every package in `uv.lock`,
    and `make check` runs on each Python version in the classifiers, each in
    its own environment under `build/dependencies/`, where the logs are kept.
+   It stops with an error if the tests ran on another Python, as they do when
+   the repository has moved and an environment still names the old folder.
+   Delete the environment it names and run `make deps` again.
 3. If that fails, puts the files back and tries one dependency at a time. A
    dependency whose newest version fails is held at the version that passed,
    below the failing one (`textual>=8.2.8,<9.1.0`, or `ruff==0.16.7`), and

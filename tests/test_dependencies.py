@@ -12,9 +12,11 @@ repository's own ``pyproject.toml`` and holds file agree.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import TextIO
 
 import pytest
 
@@ -286,6 +288,57 @@ def test_failure_reason_reads_ruff_and_ty_findings_in_a_sub_make(finding: str) -
     )
     assert dependencies.failure_reason(log, "3.11") == (
         f"make check (lint) fails on Python 3.11: {finding} (tools/x.py:45:8)"
+    )
+
+
+def fake_make(monkeypatch: pytest.MonkeyPatch, output: str, status: int) -> None:
+    """Replace ``make check`` with one that prints ``output`` and exits."""
+
+    def run(
+        command: list[str], *, stdout: TextIO, **_options: object
+    ) -> subprocess.CompletedProcess[str]:
+        stdout.write(output)
+        return subprocess.CompletedProcess(command, status)
+
+    monkeypatch.setattr(dependencies.subprocess, "run", run)
+
+
+@pytest.mark.parametrize("python", ["3.11", "3.11.18"])
+def test_make_check_passes_on_the_python_asked_for(
+    python: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_make(monkeypatch, "platform linux -- Python 3.11.18, pytest-9.2.0\n", 0)
+    assert dependencies.make_check(python, tmp_path / "check.log") is None
+
+
+@pytest.mark.parametrize(
+    ("output", "status", "ran"),
+    [
+        ("platform linux -- Python 3.15.3, pytest-9.2.0\n", 0, "3.15.3"),
+        # A failure on the wrong Python must not hold back a dependency.
+        ("platform linux -- Python 3.15.3, pytest-9.2.0\n", 2, "3.15.3"),
+        ("no pytest header\n", 0, "an unknown version"),
+    ],
+)
+def test_make_check_stops_when_the_tests_ran_on_another_python(
+    output: str,
+    status: int,
+    ran: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_make(monkeypatch, output, status)
+    # "3.1" is also the start of "3.15", which must not count as a match.
+    with pytest.raises(RuntimeError, match=rf"on Python 3\.1, .* ran on {ran}"):
+        dependencies.make_check("3.1", tmp_path / "check.log")
+
+
+def test_make_check_reports_a_failure_before_the_tests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_make(monkeypatch, "make: *** [Makefile:11: lint] Error 1\n", 2)
+    assert dependencies.make_check("3.11", tmp_path / "check.log") == (
+        "make check (lint) fails on Python 3.11"
     )
 
 

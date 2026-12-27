@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `make deps` stops with an error when the tests ran on a Python version other than the one it asked for. Before, in a repository that had moved to another folder, it could run every test on the Python of `.venv` and report that all the versions passed.
+
 ## 1.0.13 - 2026-12-26
 
 - The documentation workflow uses actions/upload-pages-artifact 5.0.1. axlib's code is the same as in 1.0.12.

@@ -72,6 +72,8 @@ CLAUSE = re.compile(r"^(===|~=|==|!=|<=|>=|<|>)\s*(\S+)$")
 # Clauses that keep a dependency below some version: a hold's, or a mistake.
 UPPER_BOUNDS = {"<", "<=", "!=", "~="}
 PYTHON_CLASSIFIER = re.compile(r"^Programming Language :: Python :: (3\.\d+)$")
+# The first line of a pytest run, such as "platform linux -- Python 3.11.18, ...".
+PYTEST_PYTHON = re.compile(r"^platform \S+ -- Python ([^\s,]+)", re.MULTILINE)
 
 HOLDS_HEADER = """\
 # Dependencies held below their newest version, written by `make deps`
@@ -699,6 +701,11 @@ def make_check(python: str, log: Path) -> str | None:
 
     Returns:
         str | None: ``None`` when it passes, otherwise ``failure_reason``.
+
+    Raises:
+        RuntimeError: If the tests ran on another Python version.  Then the
+            environment is broken, and the result says nothing about a
+            dependency.
     """
     log.parent.mkdir(parents=True, exist_ok=True)
     # VIRTUAL_ENV from `uv run` names .venv, not this environment, and the
@@ -721,9 +728,22 @@ def make_check(python: str, log: Path) -> str | None:
             stderr=subprocess.STDOUT,
             check=False,
         )
+    text = log.read_text(encoding="utf-8")
+    header = PYTEST_PYTHON.search(text)
+    # When the environment's pytest cannot start, as after the repository has
+    # moved to another folder, `uv run` finds the one in .venv instead, and the
+    # tests pass on the wrong Python.  Without a header, a failed run stopped
+    # before pytest, but a run that passed proves nothing.
+    ran = header[1] if header else "an unknown version"
+    if (header or result.returncode == 0) and not f"{ran}.".startswith(f"{python}."):
+        environment_folder = WORK.relative_to(ROOT) / f"venv-{python}"
+        raise RuntimeError(
+            f"make check should test on Python {python}, but pytest ran on {ran}; "
+            f"delete {environment_folder} and run make deps again (log: {log})"
+        )
     if result.returncode == 0:
         return None
-    return failure_reason(log.read_text(encoding="utf-8"), python)
+    return failure_reason(text, python)
 
 
 @dataclass
