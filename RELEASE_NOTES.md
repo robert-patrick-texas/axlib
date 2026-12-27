@@ -2,6 +2,45 @@
 
 Newest release first. [CHANGELOG.md](CHANGELOG.md) lists every individual change.
 
+## 1.0.13
+
+### Overview
+
+This is a maintenance release. axlib's code is the same as in 1.0.12, so a host on 1.0.12 gains nothing by upgrading. The workflow that publishes the documentation site uses a newer GitHub Action.
+
+### Dependencies
+
+Every dependency is at its newest version, tested with `make check` on Python 3.11, 3.12, 3.13, 3.14, and 3.15. Nothing is held, and no dependency changed since 1.0.12.
+
+### For anyone working on axlib
+
+- **The documentation workflow uses actions/upload-pages-artifact 5.0.1** (was 5.0.0). Every other action the workflows use was already at its newest version.
+
+### Compatibility
+
+- **No command, API, or storage format changes.**
+- **A shared host upgrades in place** with `sudo ./axlib-1.0.13/install.sh` or `sudo /opt/shared/axlib/current/install.sh update`, keeping its options and its Python version. If the host has 1.0.11 or older, read the 1.0.12 notes too.
+
+### Validation
+
+Before tagging, on the development host:
+
+```text
+make deps: make check with every dependency at its newest
+  version on CPython 3.11.18, 3.12.16, 3.13.18, 3.14.4,
+  and 3.15.3:                                              694 passed on each, nothing held
+make check on the release, on CPython 3.15.3 (Ruff 0.17.8,
+  ty 1.5.0, docstring audit, tests):                       694 passed
+make deps-check (the release gate):                        13 of 13 dependencies newest
+make docs (strict, no broken links):                       passed
+The installer, fresh with every optional part, and
+  upgrading from 1.0.12 with a rollback and install.sh
+  update:                                                  passed
+twine check --strict of the built tarball and wheel:       passed
+```
+
+The release workflow runs every CI check again on the tag before publishing, including the installer's upgrade from 1.0.12 with a rollback, and `make deps-check`. `axlib collect` still has not been run against a real network device, so try it on one device first.
+
 ## 1.0.12
 
 ### Overview

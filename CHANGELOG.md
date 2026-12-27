@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.13 - 2026-12-26
+
+- The documentation workflow uses actions/upload-pages-artifact 5.0.1. axlib's code is the same as in 1.0.12.
+- `make deps` found every dependency already at its newest version. Nothing is held.
+
 ## 1.0.12 - 2026-12-22
 
 - Added `axlib collect`, which logs in to many devices over SSH, runs a list of show commands on each, and saves one text file per device that `axlib parse` and `axlib parse diff` read with no `--marker`. It needs the new `collect` extra (`uv add 'axlib[collect]'`, which installs netmiko) and takes credentials only from axlib's own lookup. It runs show commands only. It tries no device when an output file exists already, and a device that fails part way gets no file. It checks host keys against `~/.ssh/known_hosts`; `--accept-new-host-keys` accepts a new key for one run and still refuses a changed one. It logs in to one device at a time until one accepts the login and the enable secret, and stops if a device may have refused them before that, so a wrong password is not tried on every device at once. A command that a device or its AAA server refuses is reported, and the exit status is then 1. karvi remains the alternate way to collect. See `docs/COLLECT.md`.
