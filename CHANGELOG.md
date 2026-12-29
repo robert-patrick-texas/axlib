@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `axlib md2html` pages use more of the screen: the page is centered and up to 90rem wide. Before, the text stopped at 58rem, beside an empty right side on a wide screen.
 - `make deps` stops with an error when the tests ran on a Python version other than the one it asked for. Before, in a repository that had moved to another folder, it could run every test on the Python of `.venv` and report that all the versions passed.
 
 ## 1.0.13 - 2026-12-26
